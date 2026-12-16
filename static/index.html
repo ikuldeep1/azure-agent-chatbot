@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Azure Agent Chatbot</title>
+  <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js?v=1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js?v=1"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f6fb; }
+    .app { max-width: 720px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 20px; color: #17204d; }
+    header h1 { margin: 0 0 4px; font-size: 24px; }
+    header p { margin: 0; color: #667097; }
+    .chat { flex: 1; overflow-y: auto; padding: 20px; }
+    .bubble { padding: 12px 16px; border-radius: 16px; margin-bottom: 12px; max-width: 78%; line-height: 1.5; white-space: pre-wrap; }
+    .user { margin-left: auto; background: #4759c9; color: white; }
+    .agent { background: white; color: #20243c; box-shadow: 0 1px 2px rgba(20,30,60,.08); }
+    .error { background: #fdecec; color: #a32323; max-width: 100%; }
+    form { display: flex; gap: 8px; padding: 16px; background: white; border-top: 1px solid #e6e9f2; }
+    input { flex: 1; padding: 12px 14px; border: 1px solid #d9e0ec; border-radius: 10px; font-size: 15px; outline: none; }
+    button { padding: 12px 18px; border: none; border-radius: 10px; background: #4759c9; color: white; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .empty { color: #667097; text-align: center; margin-top: 80px; }
+  </style>
+</head>
+<body>
+  <div id="root">Chat UI loading…</div>
+  <script type="text/babel">
+    function App() {
+      const [messages, setMessages] = React.useState([]);
+      const [input, setInput] = React.useState("");
+      const [busy, setBusy] = React.useState(false);
+      const conversationId = React.useRef(null);
+      const chatEnd = React.useRef(null);
+
+      React.useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+      async function sendMessage(e) {
+        e.preventDefault();
+        const text = input.trim();
+        if (!text || busy) return;
+        setInput("");
+        setBusy(true);
+        setMessages((m) => [...m, { role: "user", text }]);
+        try {
+          const res = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: text, conversation_id: conversationId.current }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Agent request failed");
+          conversationId.current = data.conversation_id;
+          setMessages((m) => [...m, { role: "agent", text: data.reply }]);
+        } catch (err) {
+          setMessages((m) => [...m, { role: "error", text: String(err.message) }]);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      return (
+        <div className="app">
+          <header>
+            <h1>Azure Agent Chatbot</h1>
+            <p>Talk to {"demo-agent"} through your Azure AI project.</p>
+          </header>
+          <div className="chat">
+            {messages.length === 0 && <div className="empty">Send a message to start the conversation.</div>}
+            {messages.map((m, i) => (
+              <div key={i} className={`bubble ${m.role === "user" ? "user" : m.role === "agent" ? "agent" : "error"}`}>
+                {m.text}
+              </div>
+            ))}
+            <div ref={chatEnd} />
+          </div>
+          <form onSubmit={sendMessage}>
+            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your message…" disabled={busy} />
+            <button type="submit" disabled={busy}>{busy ? "Sending…" : "Send"}</button>
+          </form>
+        </div>
+      );
+    }
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
